@@ -1,0 +1,265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String   @id @default(uuid())
+  email              String   @unique
+  passwordHash       String
+  fullName           String
+  role               String   @default("VOLUNTEER") // ADMIN | GUARDIAN | VOLUNTEER | CASE_WORKER | LOCAL_EXECUTIVE | PROVINCIAL_COMMITTEE
+  specialtyDimension String?  // EDUCATION | SOCIAL | LIVELIHOOD | HEALTH (for CASE_WORKER)
+  areaCode           String   @default("UBN-01")
+  district           String   @default("เมืองอุบลราชธานี")
+  province           String   @default("อุบลราชธานี")
+  organization       String   @default("เครือข่ายชุมชนเติมเต็ม")
+  lineUserId         String?
+  status             String   @default("ACTIVE") // PENDING | ACTIVE | SUSPENDED
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  guardianCases     Beneficiary[]      @relation("GuardianBeneficiaries")
+  assignments       CaseAssignment[]
+  assessments       Assessment[]
+  carePlanItems     CarePlanItem[]
+  auditLogs         AuditLog[]
+  coordinations     CoordinationLog[]
+  escorts           ServiceEscort[]
+  planFeedbacks     CarePlanFeedback[]
+  authoredNews      ProtectionNews[]
+  reportedProblems  PolicyConstraint[]
+}
+
+model Beneficiary {
+  id             String   @id @default(uuid())
+  caseCode       String   @unique
+  fullName       String
+  nickname       String?
+  birthDate      DateTime
+  nationalIdMask String   // Stored masked (e.g. X-XXXX-XXXXX-12-3) for PDPA safety
+  areaCode       String
+  district       String
+  province       String
+  guardianName   String
+  guardianPhone  String
+  guardianUserId String?
+  riskLevel      String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status         String   @default("ACTIVE") // ACTIVE | MONITORING | CLOSED
+  summary        String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  guardianUser  User?             @relation("GuardianBeneficiaries", fields: [guardianUserId], references: [id])
+  assignments   CaseAssignment[]
+  assessments   Assessment[]
+  carePlans     CarePlan[]
+  coordinations CoordinationLog[]
+
+  @@index([areaCode, riskLevel])
+  @@index([district, status])
+  @@index([guardianUserId])
+}
+
+model CaseAssignment {
+  id            String   @id @default(uuid())
+  beneficiaryId String
+  userId        String
+  roleInCase    String   @default("SUPPORT") // LEAD | SUPPORT
+  assignedAt    DateTime @default(now())
+
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([beneficiaryId, userId])
+}
+
+model Assessment {
+  id              String   @id @default(uuid())
+  beneficiaryId   String
+  assessorId      String
+  educationScore  Int      // 0-100 (higher = better quality of life / lower threat)
+  socialScore     Int      // 0-100
+  livelihoodScore Int      // 0-100
+  healthScore     Int      // 0-100
+  overallRisk     String   // LOW | MEDIUM | HIGH | CRITICAL
+  summaryNote     String?
+  assessedAt      DateTime @default(now())
+
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Cascade)
+  assessor    User        @relation(fields: [assessorId], references: [id])
+
+  @@index([beneficiaryId, assessedAt])
+}
+
+model CarePlan {
+  id            String   @id @default(uuid())
+  beneficiaryId String
+  fiscalYear    Int
+  title         String
+  status        String   @default("ACTIVE") // DRAFT | ACTIVE | COMPLETED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  beneficiary Beneficiary        @relation(fields: [beneficiaryId], references: [id], onDelete: Cascade)
+  items       CarePlanItem[]
+  feedbacks   CarePlanFeedback[]
+}
+
+model CarePlanItem {
+  id           String    @id @default(uuid())
+  carePlanId   String
+  ownerId      String?
+  dimension    String    // EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
+  goalTitle    String
+  actionDetail String?
+  status       String    @default("TODO") // TODO | IN_PROGRESS | DONE
+  dueDate      DateTime?
+  progressNote String?
+  updatedAt    DateTime  @updatedAt
+
+  carePlan CarePlan        @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  owner    User?           @relation(fields: [ownerId], references: [id])
+  escorts  ServiceEscort[]
+
+  @@index([dimension, status])
+}
+
+// System 1: Guardian co-design & acknowledgement of JOS
+model CarePlanFeedback {
+  id           String   @id @default(uuid())
+  carePlanId   String
+  guardianId   String
+  acknowledged Boolean  @default(true)
+  suggestion   String
+  createdAt    DateTime @default(now())
+
+  carePlan CarePlan @relation(fields: [carePlanId], references: [id], onDelete: Cascade)
+  guardian User     @relation(fields: [guardianId], references: [id])
+}
+
+// System 2: Social network coordination log with parents & children
+model CoordinationLog {
+  id                String   @id @default(uuid())
+  beneficiaryId     String
+  volunteerId       String
+  channel           String   @default("HOME_VISIT") // HOME_VISIT | PHONE | COMMUNITY | FAMILY_SELF_CHECK
+  note              String
+  guardianConsented Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Cascade)
+  volunteer   User        @relation(fields: [volunteerId], references: [id])
+}
+
+// System 2: Service escort / navigation assistance
+model ServiceEscort {
+  id             String   @id @default(uuid())
+  carePlanItemId String
+  volunteerId    String
+  servicePlace   String
+  scheduledAt    DateTime
+  status         String   @default("SCHEDULED") // SCHEDULED | ESCORTING | COMPLETED | BLOCKED
+  barrierNote    String?
+  updatedAt      DateTime @updatedAt
+
+  carePlanItem CarePlanItem @relation(fields: [carePlanItemId], references: [id], onDelete: Cascade)
+  volunteer    User         @relation(fields: [volunteerId], references: [id])
+}
+
+// System 4: Child protection area expansion & coverage
+model ProtectionArea {
+  id             String   @id @default(uuid())
+  areaCode       String   @unique
+  subdistrict    String
+  district       String
+  province       String
+  status         String   @default("ACTIVE") // PLANNING | ACTIVE | EXPANDED
+  targetChildren Int      @default(0)
+  volunteerCount Int      @default(0)
+  expandedAt     DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+// System 4 -> System 1: Child protection news & family literacy hub
+model ProtectionNews {
+  id          String   @id @default(uuid())
+  authorId    String
+  district    String   @default("ทั้งจังหวัด")
+  category    String   @default("NEWS") // NEWS | ALERT | LITERACY
+  dimension   String   @default("ALL")  // ALL | EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
+  title       String
+  content     String
+  published   Boolean  @default(true)
+  publishedAt DateTime @default(now())
+
+  author User @relation(fields: [authorId], references: [id])
+}
+
+// System 3 -> System 4 -> System 5: Service delivery bottlenecks & policy constraints
+model PolicyConstraint {
+  id             String   @id @default(uuid())
+  reporterId     String
+  areaCode       String
+  district       String
+  dimension      String   // EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
+  severity       String   @default("HIGH") // MEDIUM | HIGH | EMERGENCY
+  title          String
+  description    String
+  level          String   @default("DISTRICT") // DISTRICT | PROVINCE
+  status         String   @default("OPEN") // OPEN | IN_REVIEW | RESOLVED
+  resolutionNote String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  reporter User @relation(fields: [reporterId], references: [id])
+
+  @@index([level, status])
+  @@index([district])
+}
+
+// System 5: Provincial strategic policy & emergency response budget
+model StrategicPolicy {
+  id         String   @id @default(uuid())
+  fiscalYear Int
+  title      String
+  dimension  String   @default("ALL") // ALL | EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
+  objective  String
+  status     String   @default("ACTIVE") // DRAFT | ACTIVE | COMPLETED
+  createdAt  DateTime @default(now())
+
+  budgets EmergencyBudget[]
+}
+
+model EmergencyBudget {
+  id              String   @id @default(uuid())
+  policyId        String
+  district        String
+  title           String
+  allocatedAmount Int
+  disbursedAmount Int      @default(0)
+  isEmergency     Boolean  @default(false)
+  status          String   @default("APPROVED") // PROPOSED | APPROVED | DISBURSED
+  updatedAt       DateTime @updatedAt
+
+  policy StrategicPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  action     String
+  targetType String
+  targetId   String
+  detail     String?
+  createdAt  DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id])
+
+  @@index([createdAt])
+  @@index([actorId])
+}
