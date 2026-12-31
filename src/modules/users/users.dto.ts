@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
 import {
   UserRole,
   UserStatus,
@@ -20,4 +20,16 @@ export class UpdateUserAccessDto {
   @IsOptional()
   @IsString()
   areaCode?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  district?: string;
+}
+
+export class AdminResetPasswordDto {
+  @ApiProperty({ example: 'ResetPass@2026' })
+  @IsString()
+  @MinLength(8, { message: 'รหัสผ่านชั่วคราวต้องมีอย่างน้อย 8 ตัวอักษร' })
+  newPassword: string;
 }

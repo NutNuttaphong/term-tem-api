@@ -16,6 +16,9 @@ describe('AuthService', () => {
   const mockAudit = {
     log: jest.fn().mockResolvedValue(undefined),
   };
+  const mockNotifications = {
+    notifyPendingStaffRegistration: jest.fn().mockResolvedValue(undefined),
+  };
 
   let service: AuthService;
 
@@ -25,6 +28,7 @@ describe('AuthService', () => {
       mockPrisma as never,
       mockJwt as never,
       mockAudit as never,
+      mockNotifications as never,
     );
   });
 
@@ -91,6 +95,7 @@ describe('AuthService', () => {
     expect(result.accessToken).toBeNull();
     expect(result.user.status).toBe(UserStatus.PENDING);
     expect(mockJwt.signAsync).not.toHaveBeenCalled();
+    expect(mockNotifications.notifyPendingStaffRegistration).toHaveBeenCalledTimes(1);
   });
 
   it('rejects login when password does not match', async () => {

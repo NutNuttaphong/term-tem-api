@@ -34,7 +34,6 @@ export enum CaseStatus {
 }
 
 export enum CarePlanStatus {
-  DRAFT = 'DRAFT',
   ACTIVE = 'ACTIVE',
   COMPLETED = 'COMPLETED',
 }
@@ -82,10 +81,21 @@ export enum ConstraintStatus {
 }
 
 export enum BudgetStatus {
-  PROPOSED = 'PROPOSED',
   APPROVED = 'APPROVED',
   DISBURSED = 'DISBURSED',
 }
+
+export enum AttachmentCategory {
+  CONSENT_FORM = 'CONSENT_FORM',
+  HOME_VISIT_PHOTO = 'HOME_VISIT_PHOTO',
+  SCHOOL_HEALTH_DOC = 'SCHOOL_HEALTH_DOC',
+  OTHER = 'OTHER',
+}
+
+export const GUARDIAN_VISIBLE_ATTACHMENT_CATEGORIES: AttachmentCategory[] = [
+  AttachmentCategory.CONSENT_FORM,
+  AttachmentCategory.SCHOOL_HEALTH_DOC,
+];
 
 export interface FourDimensionScores {
   educationScore: number;

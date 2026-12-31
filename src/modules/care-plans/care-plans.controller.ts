@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -17,7 +18,11 @@ import {
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
 import { CarePlansService } from './care-plans.service';
-import { CreateCarePlanDto, UpdateCarePlanItemDto } from './care-plans.dto';
+import {
+  CreateCarePlanDto,
+  QueryCarePlansDto,
+  UpdateCarePlanItemDto,
+} from './care-plans.dto';
 
 @ApiTags('Annual Care Plans (Journey of Services)')
 @ApiBearerAuth()
@@ -28,8 +33,8 @@ export class CarePlansController {
 
   @Get('care-plans')
   @Roles(UserRole.ADMIN, UserRole.CASE_WORKER, UserRole.VOLUNTEER, UserRole.GUARDIAN)
-  findAll(@CurrentUser() user: AuthUser) {
-    return this.carePlansService.findAll(user);
+  findAll(@Query() query: QueryCarePlansDto, @CurrentUser() user: AuthUser) {
+    return this.carePlansService.findAll(user, query);
   }
 
   @Post('beneficiaries/:beneficiaryId/care-plans')
@@ -39,7 +44,7 @@ export class CarePlansController {
     @Body() dto: CreateCarePlanDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.carePlansService.create(beneficiaryId, dto, user.id);
+    return this.carePlansService.create(beneficiaryId, dto, user);
   }
 
   @Patch('care-plan-items/:itemId')

@@ -19,9 +19,11 @@ model User {
   province           String   @default("อุบลราชธานี")
   organization       String   @default("เครือข่ายชุมชนเติมเต็ม")
   lineUserId         String?
-  status             String   @default("ACTIVE") // PENDING | ACTIVE | SUSPENDED
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  status             String    @default("ACTIVE") // PENDING | ACTIVE | SUSPENDED
+  pdpaConsentedAt    DateTime?
+  pdpaConsentVersion String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   guardianCases     Beneficiary[]      @relation("GuardianBeneficiaries")
   assignments       CaseAssignment[]
@@ -33,6 +35,9 @@ model User {
   planFeedbacks     CarePlanFeedback[]
   authoredNews      ProtectionNews[]
   reportedProblems  PolicyConstraint[]
+  refreshTokens     RefreshToken[]
+  notifications     Notification[]
+  attachments       CaseAttachment[]
 }
 
 model Beneficiary {
@@ -48,20 +53,29 @@ model Beneficiary {
   guardianName   String
   guardianPhone  String
   guardianUserId String?
-  riskLevel      String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
-  status         String   @default("ACTIVE") // ACTIVE | MONITORING | CLOSED
-  summary        String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  riskLevel               String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status                  String    @default("ACTIVE") // ACTIVE | MONITORING | CLOSED
+  summary                 String?
+  closeReason             String?
+  closedAt                DateTime?
+  pdpaConsentedAt         DateTime?
+  lastMessageAt           DateTime?
+  lastMessageFromGuardian Boolean   @default(false)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   guardianUser  User?             @relation("GuardianBeneficiaries", fields: [guardianUserId], references: [id])
   assignments   CaseAssignment[]
   assessments   Assessment[]
   carePlans     CarePlan[]
   coordinations CoordinationLog[]
+  attachments   CaseAttachment[]
 
+  @@unique([guardianUserId, fullName, birthDate])
   @@index([areaCode, riskLevel])
+  @@index([areaCode, lastMessageFromGuardian, lastMessageAt])
   @@index([district, status])
+  @@index([province, status])
   @@index([guardianUserId])
 }
 
@@ -101,7 +115,7 @@ model CarePlan {
   beneficiaryId String
   fiscalYear    Int
   title         String
-  status        String   @default("ACTIVE") // DRAFT | ACTIVE | COMPLETED
+  status        String   @default("ACTIVE") // ACTIVE | COMPLETED
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -158,17 +172,19 @@ model CoordinationLog {
 
 // System 2: Service escort / navigation assistance
 model ServiceEscort {
-  id             String   @id @default(uuid())
-  carePlanItemId String
-  volunteerId    String
-  servicePlace   String
-  scheduledAt    DateTime
-  status         String   @default("SCHEDULED") // SCHEDULED | ESCORTING | COMPLETED | BLOCKED
-  barrierNote    String?
-  updatedAt      DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  carePlanItemId     String
+  volunteerId        String
+  servicePlace       String
+  scheduledAt        DateTime
+  status             String   @default("SCHEDULED") // SCHEDULED | ESCORTING | COMPLETED | BLOCKED
+  barrierNote        String?
+  linkedConstraintId String?
+  updatedAt          DateTime @updatedAt
 
-  carePlanItem CarePlanItem @relation(fields: [carePlanItemId], references: [id], onDelete: Cascade)
-  volunteer    User         @relation(fields: [volunteerId], references: [id])
+  carePlanItem     CarePlanItem      @relation(fields: [carePlanItemId], references: [id], onDelete: Cascade)
+  volunteer        User              @relation(fields: [volunteerId], references: [id])
+  linkedConstraint PolicyConstraint? @relation(fields: [linkedConstraintId], references: [id], onDelete: SetNull)
 }
 
 // System 4: Child protection area expansion & coverage
@@ -206,6 +222,7 @@ model PolicyConstraint {
   reporterId     String
   areaCode       String
   district       String
+  province       String   @default("อุบลราชธานี")
   dimension      String   // EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
   severity       String   @default("HIGH") // MEDIUM | HIGH | EMERGENCY
   title          String
@@ -216,16 +233,20 @@ model PolicyConstraint {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  reporter User @relation(fields: [reporterId], references: [id])
+  reporter User              @relation(fields: [reporterId], references: [id])
+  escorts  ServiceEscort[]
+  budgets  EmergencyBudget[]
 
   @@index([level, status])
   @@index([district])
+  @@index([province, level, status])
 }
 
 // System 5: Provincial strategic policy & emergency response budget
 model StrategicPolicy {
   id         String   @id @default(uuid())
   fiscalYear Int
+  province   String   @default("อุบลราชธานี")
   title      String
   dimension  String   @default("ALL") // ALL | EDUCATION | SOCIAL | LIVELIHOOD | HEALTH
   objective  String
@@ -233,20 +254,28 @@ model StrategicPolicy {
   createdAt  DateTime @default(now())
 
   budgets EmergencyBudget[]
+
+  @@index([province, fiscalYear])
 }
 
 model EmergencyBudget {
-  id              String   @id @default(uuid())
-  policyId        String
-  district        String
-  title           String
-  allocatedAmount Int
-  disbursedAmount Int      @default(0)
-  isEmergency     Boolean  @default(false)
-  status          String   @default("APPROVED") // PROPOSED | APPROVED | DISBURSED
-  updatedAt       DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  policyId            String
+  constraintId        String?
+  province            String   @default("อุบลราชธานี")
+  district            String
+  title               String
+  allocatedAmount     Int
+  disbursedAmount     Int      @default(0)
+  targetBeneficiaries Int      @default(0)
+  isEmergency         Boolean  @default(false)
+  status              String   @default("APPROVED") // APPROVED | DISBURSED
+  updatedAt           DateTime @updatedAt
 
-  policy StrategicPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  policy     StrategicPolicy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  constraint PolicyConstraint? @relation(fields: [constraintId], references: [id], onDelete: SetNull)
+
+  @@index([province, district])
 }
 
 model AuditLog {
@@ -262,4 +291,52 @@ model AuditLog {
 
   @@index([createdAt])
   @@index([actorId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  recipientId String
+  type        String   // CRITICAL_CASE | EMERGENCY_CONSTRAINT | HANDOVER_ASSIGNED | SYSTEM
+  title       String
+  message     String
+  linkPath    String?
+  isRead      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead, createdAt])
+}
+
+// Direction 2: PDPA-protected case evidence & consent documents
+model CaseAttachment {
+  id            String   @id @default(uuid())
+  beneficiaryId String
+  uploadedById  String
+  category      String   @default("OTHER") // CONSENT_FORM | HOME_VISIT_PHOTO | SCHOOL_HEALTH_DOC | OTHER
+  originalName  String
+  storedName    String   @unique
+  mimeType      String
+  sizeBytes     Int
+  note          String?
+  createdAt     DateTime @default(now())
+
+  beneficiary Beneficiary @relation(fields: [beneficiaryId], references: [id], onDelete: Cascade)
+  uploadedBy  User        @relation(fields: [uploadedById], references: [id])
+
+  @@index([beneficiaryId, createdAt])
 }

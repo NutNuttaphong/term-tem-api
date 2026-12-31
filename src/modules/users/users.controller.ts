@@ -9,7 +9,7 @@ import {
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
 import { UsersService } from './users.service';
-import { UpdateUserAccessDto } from './users.dto';
+import { AdminResetPasswordDto, UpdateUserAccessDto } from './users.dto';
 
 @ApiTags('Users (Admin)')
 @ApiBearerAuth()
@@ -26,14 +26,14 @@ export class UsersController {
 
   @Get('assignees')
   @Roles(UserRole.ADMIN, UserRole.CASE_WORKER, UserRole.VOLUNTEER)
-  findAssignees() {
-    return this.usersService.findAssignees();
+  findAssignees(@CurrentUser() actor: AuthUser) {
+    return this.usersService.findAssignees(actor);
   }
 
   @Get('guardians')
   @Roles(UserRole.ADMIN, UserRole.CASE_WORKER, UserRole.VOLUNTEER)
-  findGuardians() {
-    return this.usersService.findGuardians();
+  findGuardians(@CurrentUser() actor: AuthUser) {
+    return this.usersService.findGuardians(actor);
   }
 
   @Patch(':id/status')
@@ -44,5 +44,15 @@ export class UsersController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.usersService.updateAccess(id, dto, actor.id);
+  }
+
+  @Patch(':id/reset-password')
+  @Roles(UserRole.ADMIN)
+  resetPassword(
+    @Param('id') id: string,
+    @Body() dto: AdminResetPasswordDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.usersService.resetPassword(id, dto, actor.id);
   }
 }

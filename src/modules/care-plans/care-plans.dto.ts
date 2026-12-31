@@ -93,3 +93,36 @@ export class UpdateCarePlanItemDto {
   @IsDateString()
   dueDate?: string | null;
 }
+
+export class QueryCarePlansDto {
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiProperty({ enum: Dimension, required: false })
+  @IsOptional()
+  @IsEnum(Dimension)
+  dimension?: Dimension;
+
+  @ApiProperty({ enum: CarePlanItemStatus, required: false })
+  @IsOptional()
+  @IsEnum(CarePlanItemStatus)
+  status?: CarePlanItemStatus;
+
+  @ApiProperty({ required: false, minimum: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiProperty({ required: false, minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
+}

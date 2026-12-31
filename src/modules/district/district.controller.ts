@@ -24,6 +24,7 @@ import {
   CreateNewsDto,
   UpdateAreaDto,
   UpdateConstraintDto,
+  UpdateNewsDto,
 } from './district.dto';
 
 @ApiTags('System 4: Local & District Executive Portal')
@@ -34,32 +35,26 @@ export class DistrictController {
   constructor(private readonly districtService: DistrictService) {}
 
   @Get('district/overview')
-  @Roles(
-    UserRole.LOCAL_EXECUTIVE,
-    UserRole.PROVINCIAL_COMMITTEE,
-    UserRole.CASE_WORKER,
-    UserRole.ADMIN,
-  )
+  @Roles(UserRole.LOCAL_EXECUTIVE, UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
   getOverview(
     @Query('district') district: string | undefined,
     @CurrentUser() user: AuthUser,
   ) {
     const scopedDistrict =
       user.role === UserRole.LOCAL_EXECUTIVE ? user.district : district;
-    return this.districtService.getOverview(scopedDistrict);
+    const scopedProvince =
+      user.role === UserRole.PROVINCIAL_COMMITTEE ? user.province : undefined;
+    return this.districtService.getOverview(scopedDistrict, scopedProvince);
   }
 
   @Get('district/areas')
-  @Roles(
-    UserRole.LOCAL_EXECUTIVE,
-    UserRole.PROVINCIAL_COMMITTEE,
-    UserRole.CASE_WORKER,
-    UserRole.ADMIN,
-  )
+  @Roles(UserRole.LOCAL_EXECUTIVE, UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
   getAreas(@CurrentUser() user: AuthUser) {
     const scopedDistrict =
       user.role === UserRole.LOCAL_EXECUTIVE ? user.district : undefined;
-    return this.districtService.getAreas(scopedDistrict);
+    const scopedProvince =
+      user.role === UserRole.PROVINCIAL_COMMITTEE ? user.province : undefined;
+    return this.districtService.getAreas(scopedDistrict, scopedProvince);
   }
 
   @Post('district/areas')
@@ -92,7 +87,17 @@ export class DistrictController {
   ) {
     const scopedDistrict =
       user.role === UserRole.LOCAL_EXECUTIVE ? user.district : undefined;
-    return this.districtService.getConstraints(level, scopedDistrict);
+    const scopedProvince =
+      user.role === UserRole.PROVINCIAL_COMMITTEE ||
+      user.role === UserRole.CASE_WORKER ||
+      user.role === UserRole.VOLUNTEER
+        ? user.province
+        : undefined;
+    return this.districtService.getConstraints(
+      level,
+      scopedDistrict,
+      scopedProvince,
+    );
   }
 
   @Post('constraints')
@@ -125,13 +130,18 @@ export class DistrictController {
   }
 
   @Post('news')
-  @Roles(
-    UserRole.LOCAL_EXECUTIVE,
-    UserRole.PROVINCIAL_COMMITTEE,
-    UserRole.CASE_WORKER,
-    UserRole.ADMIN,
-  )
+  @Roles(UserRole.LOCAL_EXECUTIVE, UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
   createNews(@Body() dto: CreateNewsDto, @CurrentUser() user: AuthUser) {
-    return this.districtService.createNews(dto, user.id);
+    return this.districtService.createNews(dto, user);
+  }
+
+  @Patch('news/:id')
+  @Roles(UserRole.LOCAL_EXECUTIVE, UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
+  updateNews(
+    @Param('id') id: string,
+    @Body() dto: UpdateNewsDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.districtService.updateNews(id, dto, user);
   }
 }

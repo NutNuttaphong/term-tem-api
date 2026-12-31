@@ -6,7 +6,12 @@ import { AuthUser } from '../decorators/current-user.decorator';
  * Centralized PDPA & Jurisdiction authorization guard for beneficiary-level operations.
  */
 export function assertBeneficiaryAccess(
-  beneficiary: { guardianUserId?: string | null; areaCode: string },
+  beneficiary: {
+    guardianUserId?: string | null;
+    areaCode: string;
+    province?: string | null;
+    assignments?: Array<{ userId: string }>;
+  },
   actor: AuthUser,
   actionLabel = 'เข้าถึงหรือแก้ไขข้อมูลเคสนี้',
 ): void {
@@ -24,6 +29,23 @@ export function assertBeneficiaryAccess(
     throw new ForbiddenException(
       `ไม่มีสิทธิ์${actionLabel}นอกเขตพื้นที่รับผิดชอบ (${actor.areaCode})`,
     );
+  }
+
+  // BA-W11 & BA-W13: Isolate CASE_WORKER to their own province (unless explicitly assigned via CaseAssignment)
+  if (
+    actor.role === UserRole.CASE_WORKER &&
+    beneficiary.province &&
+    actor.province &&
+    beneficiary.province.trim() !== actor.province.trim()
+  ) {
+    const isAssigned = beneficiary.assignments?.some(
+      (a) => a.userId === actor.id,
+    );
+    if (!isAssigned) {
+      throw new ForbiddenException(
+        `ไม่มีสิทธิ์${actionLabel}นอกเขตจังหวัดรับผิดชอบ (จ.${actor.province})`,
+      );
+    }
   }
 }
 

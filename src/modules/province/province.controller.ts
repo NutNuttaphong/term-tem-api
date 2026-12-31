@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -21,6 +22,7 @@ import {
   CreateBudgetDto,
   CreatePolicyDto,
   UpdateBudgetDto,
+  UpdatePolicyDto,
 } from './province.dto';
 
 @ApiTags('System 5: Provincial Child Protection Committee')
@@ -32,20 +34,36 @@ export class ProvinceController {
 
   @Get('overview')
   @Roles(UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
-  getOverview() {
-    return this.provinceService.getOverview();
+  getOverview(
+    @Query('province') province: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    // BA-W13: Multi-province isolation — PROVINCIAL_COMMITTEE only views their own province
+    const scopedProvince =
+      user.role === UserRole.PROVINCIAL_COMMITTEE ? user.province : province;
+    return this.provinceService.getOverview(scopedProvince);
   }
 
   @Post('policies')
   @Roles(UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
   createPolicy(@Body() dto: CreatePolicyDto, @CurrentUser() user: AuthUser) {
-    return this.provinceService.createPolicy(dto, user.id);
+    return this.provinceService.createPolicy(dto, user);
+  }
+
+  @Patch('policies/:id')
+  @Roles(UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
+  updatePolicy(
+    @Param('id') id: string,
+    @Body() dto: UpdatePolicyDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.provinceService.updatePolicy(id, dto, user);
   }
 
   @Post('budgets')
   @Roles(UserRole.PROVINCIAL_COMMITTEE, UserRole.ADMIN)
   createBudget(@Body() dto: CreateBudgetDto, @CurrentUser() user: AuthUser) {
-    return this.provinceService.createBudget(dto, user.id);
+    return this.provinceService.createBudget(dto, user);
   }
 
   @Patch('budgets/:id')
@@ -55,6 +73,6 @@ export class ProvinceController {
     @Body() dto: UpdateBudgetDto,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.provinceService.updateBudget(id, dto, user.id);
+    return this.provinceService.updateBudget(id, dto, user);
   }
 }

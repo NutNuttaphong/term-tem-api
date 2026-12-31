@@ -174,3 +174,29 @@ export class CreateNewsDto {
   @IsBoolean()
   published?: boolean;
 }
+
+export class UpdateNewsDto {
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  title?: string;
+
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MinLength(5)
+  content?: string;
+
+  @ApiProperty({ enum: NewsCategory, required: false })
+  @IsOptional()
+  @IsEnum(NewsCategory)
+  category?: NewsCategory;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsBoolean()
+  published?: boolean;
+}

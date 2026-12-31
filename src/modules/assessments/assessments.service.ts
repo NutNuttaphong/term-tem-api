@@ -1,10 +1,16 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { calculateOverallRisk } from '../../common/constants/domain.constants';
+import { NotificationsService } from '../notifications/notifications.service';
+import {
+  calculateOverallRisk,
+  CaseStatus,
+  RiskLevel,
+} from '../../common/constants/domain.constants';
 import { AuthUser } from '../../common/decorators/current-user.decorator';
 import { assertBeneficiaryAccess } from '../../common/utils/access-control.util';
 import { CreateAssessmentDto } from './assessments.dto';
@@ -14,6 +20,7 @@ export class AssessmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async create(
@@ -23,6 +30,7 @@ export class AssessmentsService {
   ) {
     const beneficiary = await this.prisma.beneficiary.findUnique({
       where: { id: beneficiaryId },
+      include: { assignments: { select: { userId: true } } },
     });
     if (!beneficiary) {
       throw new NotFoundException('ไม่พบข้อมูลเคสที่ต้องการประเมิน');
@@ -30,6 +38,13 @@ export class AssessmentsService {
 
     // BUG-002: Enforce areaCode isolation for VOLUNTEER before mutating riskLevel
     assertBeneficiaryAccess(beneficiary, actor, 'บันทึกแบบประเมินของเคส');
+
+    // BUG-BA-005: Prevent assessing closed cases until explicitly re-opened
+    if (beneficiary.status === CaseStatus.CLOSED) {
+      throw new BadRequestException(
+        'เคสนี้ถูกปิดแล้ว ไม่สามารถบันทึกแบบประเมินใหม่ได้ กรุณาเปิดเคสอีกครั้งก่อนดำเนินการ',
+      );
+    }
 
     const overallRisk = calculateOverallRisk(dto);
 
@@ -65,13 +80,30 @@ export class AssessmentsService {
       detail: `overallRisk=${overallRisk}`,
     });
 
+    if (overallRisk === RiskLevel.CRITICAL) {
+      await this.notificationsService.notifyCriticalCase({
+        beneficiaryId,
+        caseCode: beneficiary.caseCode,
+        areaCode: beneficiary.areaCode,
+        district: beneficiary.district,
+        province: beneficiary.province,
+        actorId: actor.id,
+      });
+    }
+
     return assessment;
   }
 
   async findByBeneficiary(beneficiaryId: string, actor: AuthUser) {
     const beneficiary = await this.prisma.beneficiary.findUnique({
       where: { id: beneficiaryId },
-      select: { id: true, guardianUserId: true, areaCode: true },
+      select: {
+        id: true,
+        guardianUserId: true,
+        areaCode: true,
+        province: true,
+        assignments: { select: { userId: true } },
+      },
     });
     if (!beneficiary) {
       throw new NotFoundException('ไม่พบข้อมูลเคส');

@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -41,6 +42,33 @@ export class CreatePolicyDto {
   objective: string;
 }
 
+export class UpdatePolicyDto {
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  title?: string;
+
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  dimension?: string;
+
+  @ApiProperty({ required: false })
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MinLength(3)
+  objective?: string;
+
+  @ApiProperty({ enum: ['DRAFT', 'ACTIVE', 'COMPLETED'], required: false })
+  @IsOptional()
+  @IsIn(['DRAFT', 'ACTIVE', 'COMPLETED'])
+  status?: 'DRAFT' | 'ACTIVE' | 'COMPLETED';
+}
+
 export class CreateBudgetDto {
   @ApiProperty()
   @Trim()
@@ -65,6 +93,18 @@ export class CreateBudgetDto {
   @IsInt()
   @Min(1000)
   allocatedAmount: number;
+
+  @ApiProperty({ required: false, description: 'ID ข้อจำกัดเชิงนโยบายที่งบนี้เข้าไปปลดล็อก' })
+  @IsOptional()
+  @Trim()
+  @IsString()
+  constraintId?: string;
+
+  @ApiProperty({ required: false, default: 0, description: 'จำนวนเด็ก/ครอบครัวกลุ่มเป้าหมายที่คาดว่าจะได้รับประโยชน์' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  targetBeneficiaries?: number;
 
   @ApiProperty({ default: true, required: false })
   @IsOptional()

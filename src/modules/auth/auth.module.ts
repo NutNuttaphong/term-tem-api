@@ -18,7 +18,7 @@ import { JwtStrategy } from './jwt.strategy';
           'termtem-dev-secret-change-in-production',
         signOptions: {
           expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ||
-            '12h') as JwtSignOptions['expiresIn'],
+            '30m') as JwtSignOptions['expiresIn'],
         },
       }),
     }),

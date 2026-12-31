@@ -20,6 +20,7 @@ export class AuthRateLimitGuard implements CanActivate {
   private readonly buckets = new Map<string, Bucket>();
   private readonly windowMs = 60_000;
   private readonly maxRequests = 30;
+  private readonly maxEmailLoginRequests = 15;
   private readonly maxBuckets = 5_000;
   private lastPrunedAt = 0;
 
@@ -32,14 +33,33 @@ export class AuthRateLimitGuard implements CanActivate {
       ip?: string;
       socket?: { remoteAddress?: string };
       path?: string;
+      body?: { email?: unknown };
     }>();
 
-    // Use Express req.ip (respects app.set('trust proxy', 1)) — ignores client-spoofed X-Forwarded-For
+    const now = Date.now();
+    // Respects Express trust proxy setting (disabled by default on direct API port)
     const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
-    return this.checkLimit(`${clientIp}:${req.path || 'auth'}`, Date.now());
+    const path = req.path || 'auth';
+    this.checkLimit(`${clientIp}:${path}`, now, this.maxRequests);
+
+    // BUG-V2-003: Secondary per-account throttling on login defends against distributed brute-force
+    if (
+      path.endsWith('/login') &&
+      typeof req.body?.email === 'string' &&
+      req.body.email.trim().length > 0
+    ) {
+      const normalizedEmail = req.body.email.trim().toLowerCase();
+      this.checkLimit(
+        `email:${normalizedEmail}:${path}`,
+        now,
+        this.maxEmailLoginRequests,
+      );
+    }
+
+    return true;
   }
 
-  checkLimit(key: string, now: number): boolean {
+  checkLimit(key: string, now: number, limit = this.maxRequests): boolean {
     if (
       this.buckets.size >= this.maxBuckets ||
       (this.buckets.size > 0 && now - this.lastPrunedAt >= this.windowMs)
@@ -58,7 +78,7 @@ export class AuthRateLimitGuard implements CanActivate {
       return true;
     }
 
-    if (existing.count >= this.maxRequests) {
+    if (existing.count >= limit) {
       throw new HttpException(
         'มีการส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
         HttpStatus.TOO_MANY_REQUESTS,

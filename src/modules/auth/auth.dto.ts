@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -74,8 +75,34 @@ export class RegisterDto {
   @IsString()
   district?: string;
 
+  @ApiProperty({ example: 'อุบลราชธานี', required: false })
+  @IsOptional()
+  @IsString()
+  province?: string;
+
   @ApiProperty({ example: 'รพ.สต. เมืองอุบลฯ', required: false })
   @IsOptional()
   @IsString()
   organization?: string;
+
+  @ApiProperty({
+    required: false,
+    default: true,
+    description: 'การยินยอมนโยบายคุ้มครองข้อมูลส่วนบุคคล (PDPA)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  pdpaAccepted?: boolean;
+}
+
+export class ChangePasswordDto {
+  @ApiProperty({ example: 'TermTem@2026' })
+  @IsString()
+  @MinLength(6, { message: 'กรุณากรอกรหัสผ่านเดิม' })
+  currentPassword: string;
+
+  @ApiProperty({ example: 'NewSecurePass@2026' })
+  @IsString()
+  @MinLength(8, { message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร' })
+  newPassword: string;
 }

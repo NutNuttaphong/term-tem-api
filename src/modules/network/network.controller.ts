@@ -38,8 +38,79 @@ export class NetworkController {
     @CurrentUser() user: AuthUser,
   ) {
     const scopedArea =
-      user.role === UserRole.VOLUNTEER ? user.areaCode : areaCode;
-    return this.networkService.getTasks(scopedArea);
+      user.role === UserRole.VOLUNTEER
+        ? user.areaCode || '__UNASSIGNED__'
+        : areaCode;
+    return this.networkService.getTasks(scopedArea, user);
+  }
+
+  @Get('network/pending-intake')
+  @Roles(UserRole.VOLUNTEER, UserRole.CASE_WORKER, UserRole.ADMIN)
+  getPendingIntake(
+    @Query('areaCode') areaCode: string | undefined,
+    @Query('q') q: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const scopedArea =
+      user.role === UserRole.VOLUNTEER
+        ? user.areaCode || '__UNASSIGNED__'
+        : areaCode;
+    return this.networkService.getPendingIntake({
+      areaCode: scopedArea,
+      actor: user,
+      q,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 4,
+    });
+  }
+
+  @Get('network/conversations')
+  @Roles(UserRole.VOLUNTEER, UserRole.CASE_WORKER, UserRole.ADMIN)
+  getConversations(
+    @Query('areaCode') areaCode: string | undefined,
+    @Query('q') q: string | undefined,
+    @Query('filter') filter: string | undefined,
+    @Query('page') page: string | undefined,
+    @Query('pageSize') pageSize: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    const scopedArea =
+      user.role === UserRole.VOLUNTEER
+        ? user.areaCode || '__UNASSIGNED__'
+        : areaCode;
+    const normalizedFilter =
+      filter === 'WAITING_REPLY' || filter === 'ACTIVE' || filter === 'ALL'
+        ? filter
+        : 'ALL';
+    return this.networkService.getConversations({
+      areaCode: scopedArea,
+      actor: user,
+      q,
+      filter: normalizedFilter,
+      page: page ? Number.parseInt(page, 10) : 1,
+      pageSize: pageSize ? Number.parseInt(pageSize, 10) : 15,
+    });
+  }
+
+  @Get('beneficiaries/:beneficiaryId/coordinations')
+  @Roles(
+    UserRole.GUARDIAN,
+    UserRole.VOLUNTEER,
+    UserRole.CASE_WORKER,
+    UserRole.ADMIN,
+  )
+  getCaseCoordinations(
+    @Param('beneficiaryId') beneficiaryId: string,
+    @Query('limit') limit: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.networkService.getCaseCoordinations(
+      beneficiaryId,
+      user,
+      limit ? Number.parseInt(limit, 10) : 50,
+    );
   }
 
   @Post('beneficiaries/:beneficiaryId/coordinations')
@@ -70,5 +141,11 @@ export class NetworkController {
     @CurrentUser() user: AuthUser,
   ) {
     return this.networkService.updateEscort(id, dto, user);
+  }
+
+  @Post('escorts/:id/escalate')
+  @Roles(UserRole.VOLUNTEER, UserRole.CASE_WORKER, UserRole.ADMIN)
+  escalateEscort(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.networkService.escalateEscort(id, user);
   }
 }

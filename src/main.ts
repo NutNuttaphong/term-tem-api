@@ -20,11 +20,24 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
 
-  // Trust single reverse proxy hop (e.g., Nginx) so req.ip reflects real client IP safely
+  // BUG-V2-003: Only trust proxy headers when explicitly configured (e.g., behind internal Nginx)
   const expressApp = app.getHttpAdapter().getInstance() as {
     set?: (key: string, value: unknown) => void;
   };
-  expressApp.set?.('trust proxy', 1);
+  const trustProxyEnv = process.env.TRUST_PROXY?.trim();
+  if (trustProxyEnv) {
+    const parsedTrustProxy =
+      trustProxyEnv === 'true'
+        ? true
+        : trustProxyEnv === 'false'
+          ? false
+          : /^\d+$/.test(trustProxyEnv)
+            ? Number(trustProxyEnv)
+            : trustProxyEnv;
+    expressApp.set?.('trust proxy', parsedTrustProxy);
+  } else {
+    expressApp.set?.('trust proxy', false);
+  }
 
   app.use(helmet());
   app.useGlobalFilters(new AllExceptionsFilter());
