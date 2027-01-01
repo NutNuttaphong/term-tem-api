@@ -43,8 +43,19 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   const corsOrigin = process.env.CORS_ORIGIN || 'http://localhost:5173';
+  const allowedOrigins = corsOrigin
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      try {
+        return new URL(entry).origin;
+      } catch {
+        return entry.replace(/\/+$/, '');
+      }
+    });
   app.enableCors({
-    origin: corsOrigin.split(',').map((o) => o.trim()),
+    origin: allowedOrigins,
     credentials: true,
   });
 
