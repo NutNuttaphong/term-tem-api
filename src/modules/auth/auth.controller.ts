@@ -37,23 +37,32 @@ function extractCookie(req: Request, name: string): string | undefined {
   return undefined;
 }
 
+function getRefreshCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const sameSiteEnv = process.env.COOKIE_SAME_SITE?.toLowerCase();
+  const sameSite: 'lax' | 'none' | 'strict' =
+    sameSiteEnv === 'lax' || sameSiteEnv === 'strict' || sameSiteEnv === 'none'
+      ? sameSiteEnv
+      : isProd
+        ? 'none'
+        : 'lax';
+  return {
+    httpOnly: true,
+    sameSite,
+    secure: isProd || sameSite === 'none',
+    path: '/api/v1/auth',
+  };
+}
+
 function setRefreshCookie(res: Response, token: string): void {
   res.cookie(REFRESH_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/api/v1/auth',
+    ...getRefreshCookieOptions(),
     maxAge: REFRESH_COOKIE_MAX_AGE_MS,
   });
 }
 
 function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/api/v1/auth',
-  });
+  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions());
 }
 
 @ApiTags('IAM / Auth')
