@@ -4,6 +4,16 @@ import * as bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
+  if (process.env.SEED_ONLY_IF_EMPTY === 'true') {
+    const existingUsers = await prisma.user.count();
+    if (existingUsers > 0) {
+      console.log(
+        `Database already initialized (${existingUsers} users). Skipping auto-seed.`,
+      );
+      return;
+    }
+  }
+
   const defaultPasswordHash = await bcrypt.hash('TermTem@2026', 10);
 
   // 1. Seed 5-tier ecosystem accounts + Admin
